@@ -1535,15 +1535,6 @@ export default function AdminPage() {
                     />
                   </div>
 
-                  {/* Tombol Tambah Barang Baru */}
-                  <button
-                    type="button"
-                    onClick={handleOpenAddModal}
-                    className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold rounded-xl transition shadow-sm"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Tambah Barang Baru</span>
-                  </button>
                   {/* Tombol Kelola Kategori & Tambah Barang Baru */}
                   <div className="flex items-center gap-2 w-full sm:w-auto">
                     <button
