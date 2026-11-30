@@ -26,6 +26,8 @@ import {
   PieChart as PieIcon,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   QrCode,
   Coins,
   ShieldCheck,
@@ -163,6 +165,29 @@ interface UserSession {
 }
 
 const PIE_COLORS = ["#2563eb", "#059669", "#d97706", "#7c3aed", "#e11d48", "#0891b2"];
+
+/**
+ * Smart Sliding Window Pagination Helper (Maksimal 7 tombol dengan Elipsis)
+ * Menjaga layout pagination tetap rapi, stabil, dan bebas overflow berapapun jumlah halamannya.
+ */
+function getPaginationItems(currentPage: number, totalPages: number): (number | string)[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+
+  // Jika di dekat halaman awal
+  if (currentPage <= 4) {
+    return [1, 2, 3, 4, 5, "...", totalPages];
+  }
+
+  // Jika di dekat halaman akhir
+  if (currentPage >= totalPages - 3) {
+    return [1, "...", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+  }
+
+  // Di tengah-tengah
+  return [1, "...", currentPage - 1, currentPage, currentPage + 1, "...", totalPages];
+}
 
 export default function AdminPage() {
   const router = useRouter();
@@ -1739,42 +1764,83 @@ export default function AdminPage() {
                   )}
                 </div>
 
-                {/* Kontrol Navigasi Halaman (Pagination Buttons) */}
+                {/* Kontrol Navigasi Halaman (Pagination Buttons - Smart Sliding Window) */}
                 {pageSize !== "ALL" && totalPages > 1 && (
                   <div className="flex items-center gap-1">
+                    {/* Tombol Halaman Pertama (<<) */}
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage(1)}
+                      disabled={safeCurrentPage === 1}
+                      title="Halaman Pertama"
+                      className="p-1.5 sm:px-2 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-white text-slate-700 font-bold rounded-lg transition shadow-2xs flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronsLeft className="w-3.5 h-3.5" />
+                    </button>
+
+                    {/* Tombol Sebelumnya (<) */}
                     <button
                       type="button"
                       onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                       disabled={safeCurrentPage === 1}
-                      className="px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-white text-slate-700 font-bold rounded-lg transition shadow-2xs flex items-center gap-1"
+                      title="Halaman Sebelumnya"
+                      className="px-2 sm:px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-white text-slate-700 font-bold rounded-lg transition shadow-2xs flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Sebelumnya</span>
+                      <span className="hidden sm:inline text-xs">Sebelumnya</span>
                     </button>
 
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                      <button
-                        key={pageNum}
-                        type="button"
-                        onClick={() => setCurrentPage(pageNum)}
-                        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg font-bold text-xs transition ${
-                          safeCurrentPage === pageNum
-                            ? "bg-emerald-600 text-white shadow-xs"
-                            : "bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 shadow-2xs"
-                        }`}
-                      >
-                        {pageNum}
-                      </button>
-                    ))}
+                    {/* Tombol Nomor Halaman dengan Smart Sliding Window */}
+                    {getPaginationItems(safeCurrentPage, totalPages).map((item, idx) => {
+                      if (typeof item === "string") {
+                        return (
+                          <span
+                            key={`ellipsis-${idx}`}
+                            className="w-5 sm:w-7 text-center text-slate-400 font-bold select-none text-xs"
+                          >
+                            ...
+                          </span>
+                        );
+                      }
+                      const pageNum = item as number;
+                      const isActive = safeCurrentPage === pageNum;
+                      return (
+                        <button
+                          key={pageNum}
+                          type="button"
+                          onClick={() => setCurrentPage(pageNum)}
+                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg font-bold text-xs transition cursor-pointer ${
+                            isActive
+                              ? "bg-emerald-600 text-white shadow-xs"
+                              : "bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 shadow-2xs"
+                          }`}
+                        >
+                          {pageNum}
+                        </button>
+                      );
+                    })}
 
+                    {/* Tombol Selanjutnya (>) */}
                     <button
                       type="button"
                       onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                       disabled={safeCurrentPage === totalPages}
-                      className="px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-white text-slate-700 font-bold rounded-lg transition shadow-2xs flex items-center gap-1"
+                      title="Halaman Selanjutnya"
+                      className="px-2 sm:px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-white text-slate-700 font-bold rounded-lg transition shadow-2xs flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
                     >
-                      <span className="hidden sm:inline">Selanjutnya</span>
+                      <span className="hidden sm:inline text-xs">Selanjutnya</span>
                       <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+
+                    {/* Tombol Halaman Terakhir (>>) */}
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage(totalPages)}
+                      disabled={safeCurrentPage === totalPages}
+                      title="Halaman Terakhir"
+                      className="p-1.5 sm:px-2 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-white text-slate-700 font-bold rounded-lg transition shadow-2xs flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronsRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 )}
