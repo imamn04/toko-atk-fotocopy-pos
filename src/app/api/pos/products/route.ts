@@ -179,21 +179,26 @@ export async function GET(req: Request) {
       });
     }
 
-    // 2. Jika bukan exact barcode, cari berdasarkan nama atau sku atau barcode partial
-    const products = await prisma.product.findMany({
+    // 2. Jika bukan exact barcode, cari berdasarkan nama atau sku atau barcode partial (100% case-insensitive)
+    const qLower = query.toLowerCase();
+    const allActiveProducts = await prisma.product.findMany({
       where: {
         isActive: true,
         ...(categoryId && categoryId !== "ALL" && categoryId !== "bundle" ? { categoryId } : {}),
-        OR: [
-          { name: { contains: query } },
-          { sku: { contains: query } },
-          { barcode: { contains: query } },
-          { packBarcode: { contains: query } },
-        ],
       },
       select: productSelect,
-      take: 50,
     });
+
+    const products = allActiveProducts
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(qLower) ||
+          p.sku.toLowerCase().includes(qLower) ||
+          p.barcode.toLowerCase().includes(qLower) ||
+          (p.packBarcode && p.packBarcode.toLowerCase().includes(qLower)) ||
+          (p.category?.name && p.category.name.toLowerCase().includes(qLower))
+      )
+      .slice(0, 50);
 
     // Cari juga bundling yang cocok dengan nama / sku / barcode
     const matchingBundles = await prisma.bundle.findMany({
@@ -203,7 +208,6 @@ export async function GET(req: Request) {
           { name: { contains: query } },
           { sku: { contains: query } },
           { barcode: { contains: query } },
-          { packBarcode: { contains: query } },
         ],
       },
       include: {

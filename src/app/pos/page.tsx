@@ -11,6 +11,7 @@ import {
   Minus,
   CreditCard,
   Printer,
+  Receipt,
   CheckCircle2,
   AlertTriangle,
   Store,
@@ -242,6 +243,27 @@ export default function PosPage() {
   const [heldOrders, setHeldOrders] = useState<HeldOrder[]>([]);
   const [showHeldOrdersModal, setShowHeldOrdersModal] = useState(false);
 
+  // Riwayat Transaksi & Struk Harian Kasir
+  const [showDailyHistoryModal, setShowDailyHistoryModal] = useState(false);
+  const [dailyTransactions, setDailyTransactions] = useState<any[]>([]);
+  const [loadingDailyHistory, setLoadingDailyHistory] = useState(false);
+
+  const openDailyHistory = async () => {
+    setShowDailyHistoryModal(true);
+    setLoadingDailyHistory(true);
+    try {
+      const res = await fetch("/api/pos/transactions/today");
+      const data = await res.json();
+      if (data.success) {
+        setDailyTransactions(data.transactions || []);
+      }
+    } catch {
+      notify("Gagal memuat riwayat transaksi hari ini.", "error");
+    } finally {
+      setLoadingDailyHistory(false);
+    }
+  };
+
   // Scanner Kamera
   const [showCameraScanner, setShowCameraScanner] = useState(false);
 
@@ -450,11 +472,20 @@ export default function PosPage() {
 
   // Auto-focus scanner
   const focusScanner = useCallback(() => {
+    const activeTag = typeof document !== "undefined" ? document.activeElement?.tagName : undefined;
+    if (
+      (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") &&
+      document.activeElement !== barcodeInputRef.current
+    ) {
+      return;
+    }
     if (
       !showPaymentModal &&
       !completedTx &&
       !showHeldOrdersModal &&
       !showHoldModal &&
+      !showDiscountInput &&
+      !showDailyHistoryModal &&
       !confirmDialog?.isOpen &&
       barcodeInputRef.current
     ) {
@@ -1099,6 +1130,17 @@ export default function PosPage() {
                 <Search className="w-4 h-4" />
                 <span className="hidden sm:inline">Cari</span>
               </button>
+
+              {/* Tombol Riwayat Struk Hari Ini */}
+              <button
+                type="button"
+                onClick={openDailyHistory}
+                className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 active:scale-95 font-bold text-xs rounded-xl flex items-center gap-1.5 transition shadow-xs shrink-0"
+                title="Lihat Riwayat Pembelian & Cetak Ulang Struk Hari Ini"
+              >
+                <Receipt className="w-4 h-4" />
+                <span className="hidden md:inline">Riwayat</span>
+              </button>
             </form>
 
             {/* Notification Bar */}
@@ -1193,10 +1235,17 @@ export default function PosPage() {
                   const catMeta = getCategoryMeta(p.category?.name);
                   const CatIcon = catMeta.icon;
 
+                  const defaultClickUnit: "PCS" | "PACK" =
+                    p.matchedUnit === "PACK" || (barcodeInput.trim() !== "" && p.packBarcode === barcodeInput.trim())
+                      ? "PACK"
+                      : isPackOnly
+                      ? "PACK"
+                      : "PCS";
+
                   return (
                     <div
                       key={p.id}
-                      onClick={() => !isOutOfStock && addToCart(p, 1, isPackOnly ? "PACK" : "PCS")}
+                      onClick={() => !isOutOfStock && addToCart(p, 1, defaultClickUnit)}
                       className={`bg-white rounded-2xl p-3.5 border transition-all duration-150 cursor-pointer flex flex-col justify-between group shadow-xs relative overflow-hidden ${catMeta.cardBorder} ${
                         isOutOfStock
                           ? "opacity-60 border-slate-200 bg-slate-50 cursor-not-allowed"
@@ -1641,13 +1690,17 @@ export default function PosPage() {
                         {discountMode === "rp" ? "Rp" : "%"}
                       </span>
                       <input
-                        type="number"
-                        min={0}
-                        max={discountMode === "percent" ? 100 : subtotalAmount}
-                        value={discountInputVal || ""}
+                        type="text"
+                        inputMode="numeric"
+                        value={discountInputVal === 0 ? "" : String(discountInputVal)}
                         onChange={(e) => {
-                          const val = Math.max(0, parseInt(e.target.value) || 0);
-                          setDiscountInputVal(discountMode === "percent" ? Math.min(100, val) : Math.min(subtotalAmount, val));
+                          const raw = e.target.value.replace(/\D/g, "");
+                          if (!raw) {
+                            setDiscountInputVal(0);
+                            return;
+                          }
+                          const val = parseInt(raw, 10) || 0;
+                          setDiscountInputVal(discountMode === "percent" ? Math.min(100, val) : val);
                         }}
                         placeholder="0"
                         className="w-full pl-8 pr-2.5 py-1.5 text-xs font-black text-slate-900 bg-white border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-right shadow-2xs"
@@ -1925,6 +1978,97 @@ export default function PosPage() {
                   </>
                 )}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Riwayat Pembelian & Struk Harian Kasir */}
+      {showDailyHistoryModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                  <Receipt className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-black text-slate-900 text-sm">Riwayat Pembelian Hari Ini</h3>
+                  <p className="text-xs text-slate-500">Daftar transaksi & cetak ulang struk kasir</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDailyHistoryModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {loadingDailyHistory ? (
+                <div className="py-12 text-center text-sm text-slate-500 font-medium">
+                  Memuat riwayat transaksi hari ini...
+                </div>
+              ) : dailyTransactions.length === 0 ? (
+                <div className="py-12 text-center text-sm text-slate-500 font-medium">
+                  Belum ada transaksi penjualan hari ini.
+                </div>
+              ) : (
+                dailyTransactions.map((tx) => (
+                  <div
+                    key={tx.id}
+                    className="p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-black text-slate-900">{tx.invoiceNumber}</span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                          {tx.paymentMethod}
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          {new Date(tx.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        {tx.items?.length || 0} item • Kasir: {tx.cashier?.name || "-"}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between sm:justify-end gap-3">
+                      <span className="font-black text-sm text-slate-900">
+                        Rp {Number(tx.totalAmount || 0).toLocaleString("id-ID")}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          printThermalReceipt({
+                            invoiceNumber: tx.invoiceNumber,
+                            createdAt: tx.createdAt,
+                            cashier: { name: tx.cashier?.name || "Kasir" },
+                            paymentMethod: tx.paymentMethod,
+                            totalAmount: Number(tx.totalAmount || 0),
+                            discountAmount: Number(tx.discountAmount || 0),
+                            cashPaid: Number(tx.amountPaid ?? tx.totalAmount ?? 0),
+                            changeDue: Number(tx.changeAmount || 0),
+                            items: (tx.items || []).map((it: any) => ({
+                              name: it.product?.name || "Produk",
+                              qty: Number(it.quantity || 0),
+                              sellingPrice: Number(it.priceAtSale || 0),
+                              subtotal: Number(it.subtotal || 0),
+                              unitName: it.unitType === "PACK" ? it.product?.packName || "Pack" : "Pcs",
+                            })),
+                          })
+                        }
+                        className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 transition"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        Cetak Struk
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

@@ -175,46 +175,131 @@ export default function BarcodeGenerator({
     printWindow.document.close();
   };
 
-  // Unduh Barcode sebagai SVG
+  // Unduh Barcode sebagai SVG Label Utuh (Nama Toko + Produk + Barcode + Harga)
   const handleDownloadSvg = () => {
     if (!svgRef.current) return;
-    const svgData = new XMLSerializer().serializeToString(svgRef.current);
-    const blob = new Blob([svgData], { type: "image/svg+xml;charset=utf-8" });
+    const innerSvg = new XMLSerializer().serializeToString(svgRef.current);
+    const widthMatch = innerSvg.match(/width="(\d+(?:\.\d+)?)(?:px)?"/);
+    const heightMatch = innerSvg.match(/height="(\d+(?:\.\d+)?)(?:px)?"/);
+    const bcWidth = widthMatch ? parseFloat(widthMatch[1]) : 240;
+    const bcHeight = heightMatch ? parseFloat(heightMatch[1]) : 90;
+
+    const labelWidth = Math.max(bcWidth + 40, 280);
+    const topOffset = 52;
+    const bottomOffset = sellingPrice !== undefined && sellingPrice !== null ? 36 : 16;
+    const labelHeight = topOffset + bcHeight + bottomOffset;
+    const bcX = (labelWidth - bcWidth) / 2;
+
+    const esc = (s: string) =>
+      s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const safeStore = esc((storeName || "FOCUS MARAJA").toUpperCase());
+    const safeProduct = esc((productName || "Produk").slice(0, 36));
+    const priceText =
+      sellingPrice !== undefined && sellingPrice !== null
+        ? `Rp ${Number(sellingPrice).toLocaleString("id-ID")}`
+        : "";
+
+    const fullSvg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${labelWidth}" height="${labelHeight}" viewBox="0 0 ${labelWidth} ${labelHeight}">
+  <rect width="100%" height="100%" fill="#ffffff" rx="8" ry="8"/>
+  <text x="${labelWidth / 2}" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#64748b">${safeStore}</text>
+  <text x="${labelWidth / 2}" y="40" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="bold" fill="#0f172a">${safeProduct}</text>
+  <g transform="translate(${bcX}, ${topOffset})">${innerSvg}</g>
+  ${priceText ? `<text x="${labelWidth / 2}" y="${topOffset + bcHeight + 22}" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#000000">${priceText}</text>` : ""}
+</svg>`;
+
+    const blob = new Blob([fullSvg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `barcode-${barcode || "product"}.svg`;
+    link.download = `label-${barcode || "product"}.svg`;
     link.click();
     URL.revokeObjectURL(url);
   };
 
-  // Unduh Barcode sebagai Gambar PNG (Resolusi Tinggi)
+  // Unduh Barcode sebagai Gambar PNG Label Utuh (Resolusi Tinggi - Direct Canvas Render)
   const handleDownloadPng = () => {
-    if (!svgRef.current) return;
+    if (!barcode || isBarcodeEmpty) return;
     try {
-      const svgData = new XMLSerializer().serializeToString(svgRef.current);
-      const svgBlob = new Blob([svgData], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(svgBlob);
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const scale = 3; // Skala 3x agar tajam saat dicetak/disimpan
-        canvas.width = (img.width || 300) * scale;
-        canvas.height = (img.height || 120) * scale;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const pngUrl = canvas.toDataURL("image/png");
-          const downloadLink = document.createElement("a");
-          downloadLink.href = pngUrl;
-          downloadLink.download = `barcode-${barcode || "product"}.png`;
-          downloadLink.click();
+      const bcCanvas = document.createElement("canvas");
+      const cleanCode = barcode.trim();
+      const isEan13 = /^\d{13}$/.test(cleanCode);
+      const isEan8 = /^\d{8}$/.test(cleanCode);
+      const format = isEan13 ? "EAN13" : isEan8 ? "EAN8" : "CODE128";
+
+      try {
+        JsBarcode(bcCanvas, cleanCode, {
+          format,
+          width: 3,
+          height: 120,
+          displayValue: true,
+          fontSize: 22,
+          fontOptions: "bold",
+          textMargin: 6,
+          margin: 10,
+          background: "#ffffff",
+          lineColor: "#000000",
+        });
+      } catch {
+        JsBarcode(bcCanvas, cleanCode, {
+          format: "CODE128",
+          width: 3,
+          height: 120,
+          displayValue: true,
+          fontSize: 22,
+          fontOptions: "bold",
+          textMargin: 6,
+          margin: 10,
+          background: "#ffffff",
+          lineColor: "#000000",
+        });
+      }
+
+      const paddingX = 40;
+      const topHeight = 96;
+      const hasPrice = sellingPrice !== undefined && sellingPrice !== null;
+      const bottomHeight = hasPrice ? 64 : 24;
+      const labelWidth = Math.max(bcCanvas.width + paddingX * 2, 520);
+      const labelHeight = topHeight + bcCanvas.height + bottomHeight;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = labelWidth;
+      canvas.height = labelHeight;
+      const ctx = canvas.getContext("2d");
+
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, labelWidth, labelHeight);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#64748b";
+        ctx.font = "bold 20px Arial, sans-serif";
+        ctx.fillText((storeName || "FOCUS MARAJA").toUpperCase(), labelWidth / 2, 36);
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 26px Arial, sans-serif";
+        const displayName = (productName || "Produk").slice(0, 34);
+        ctx.fillText(displayName, labelWidth / 2, 74);
+
+        const bcX = (labelWidth - bcCanvas.width) / 2;
+        ctx.drawImage(bcCanvas, bcX, topHeight);
+
+        if (hasPrice) {
+          ctx.fillStyle = "#000000";
+          ctx.font = "bold 32px Arial, sans-serif";
+          ctx.fillText(
+            `Rp ${Number(sellingPrice).toLocaleString("id-ID")}`,
+            labelWidth / 2,
+            topHeight + bcCanvas.height + 42
+          );
         }
-        URL.revokeObjectURL(url);
-      };
-      img.src = url;
+
+        const pngUrl = canvas.toDataURL("image/png");
+        const downloadLink = document.createElement("a");
+        downloadLink.href = pngUrl;
+        downloadLink.download = `label-${cleanCode}.png`;
+        downloadLink.click();
+      }
     } catch (e) {
       console.error("Gagal convert PNG:", e);
       handleDownloadSvg();

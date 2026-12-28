@@ -114,7 +114,7 @@ export function printThermalReceipt(tx: ReceiptData, storeInfo?: { name?: string
         <title>Struk - ${safeInvoice}</title>
         <style>
           @page {
-            size: 58mm auto;
+            size: 57mm auto;
             margin: 0;
           }
           * {
@@ -132,12 +132,12 @@ export function printThermalReceipt(tx: ReceiptData, storeInfo?: { name?: string
             justify-content: center;
           }
           .receipt-container {
-            width: 58mm !important;
-            max-width: 58mm !important;
-            min-width: 58mm !important;
+            width: 52mm !important;
+            max-width: 52mm !important;
+            min-width: 48mm !important;
             margin: 0 auto;
-            padding: 4mm 2.5mm;
-            font-size: 10px;
+            padding: 3mm 2mm;
+            font-size: 9.5px;
             line-height: 1.3;
           }
           .text-center { text-align: center; }

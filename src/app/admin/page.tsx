@@ -3397,7 +3397,6 @@ export default function AdminPage() {
                       <div className="flex items-center gap-1.5">
                         <input
                           type="text"
-                          placeholder="Contoh: Lakban &amp; Perekat, Kertas Foto, dll..."
                           placeholder="Contoh: Lakban & Perekat, Kertas Foto, dll..."
                           value={newCategoryName}
                           onChange={(e) => setNewCategoryName(e.target.value)}
